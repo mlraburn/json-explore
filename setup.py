@@ -7,7 +7,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 release_notes = """
 # Relase Notes
 
-## 2.1.0 (Current)
+## 3.0.0 (Current)
 - colourised, aligned output with breadcrumbs and row numbers
 - open dict keys by row number, negative list indices, `..` / `/` / `p` / `?` commands
 - shows scalar values when selected instead of ignoring the input
@@ -26,7 +26,7 @@ full_description = long_description + "\n\n" + release_notes
 
 setup(
     name="json-explore",
-    version="2.1.0",
+    version="3.0.0",
     author="Matthew Raburn",
     description="A lightweight CLI tool for interactively exploring JSON files and dictionaries.",
     long_description=full_description,
