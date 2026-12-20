@@ -1,3 +1,69 @@
+# ---------------------------------------------------------------------------
+# Allow-list .gitignore
+#
+# Everything is ignored by default. Only the public package code, tests,
+# examples and README below are tracked. To commit a new file, add a
+# "!filename" line to the allow-list section.
+# ---------------------------------------------------------------------------
+
+# Ignore everything...
+/*
+
+# ...except the public repo files
+!/.gitignore
+!/README.md
+!/LICENSE
+!/setup.py
+!/pyproject.toml
+!/MANIFEST.in
+
+# Package code
+!/__init__.py
+!/json_explore.py
+
+# Tests and examples
+!/test_*.py
+!/test.json
+!/sample.json
+!/usage.py
+
+# ---------------------------------------------------------------------------
+# Never commit these, even if they match the allow-list above
+# ---------------------------------------------------------------------------
+
+# Docs, notes and drafts (kept local only)
+docs/
+*.docx
+*.pdf
+*.md
+!/README.md
+
+# Secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.pypirc
+credentials*.json
+secrets*.json
+*token*
+.claude/settings.local.json
+
+# Build, packaging and caches
 __pycache__/
+*.py[cod]
+build/
 dist/
-json_explore.egg-info
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments, editors and OS files
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store

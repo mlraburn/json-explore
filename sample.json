@@ -1,0 +1,17 @@
+{
+  "project": "json-explore",
+  "version": 2.1,
+  "stable": true,
+  "maintainer": null,
+  "tags": ["cli", "json", "terminal"],
+  "stats": {"downloads": 12345, "stars": 42, "ratio": 0.87},
+  "releases": [
+    {"version": "1.0.0", "notes": "First release", "yanked": false},
+    {"version": "2.0.0", "notes": "Now works from the command line, with a much longer description that should get truncated on narrow terminals", "yanked": false},
+    {"version": "2.1.0", "notes": "Nicer output", "yanked": false, "changes": ["colour", "breadcrumbs", "row numbers"]}
+  ],
+  "empty_object": {},
+  "empty_list": [],
+  "matrix": [[1, 2, 3], [4, 5, 6]],
+  "unicode": "héllo wörld ✓"
+}
