@@ -17,6 +17,9 @@
 !/pyproject.toml
 !/MANIFEST.in
 
+# GitHub Actions workflows
+!/.github/
+
 # Package code
 !/__init__.py
 !/json_explore.py
