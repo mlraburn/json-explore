@@ -1,0 +1,20 @@
+# Sample TOML file: try  json-explore sample.toml
+title = "json-explore"
+version = "3.1.0"
+released = 2026-12-25T09:30:00Z
+
+[owner]
+name = "Example Owner"
+languages = ["python", "toml"]
+
+[build]
+python = ">=3.8"
+dependencies = []
+
+[[plugins]]
+name = "yaml"
+optional = true
+
+[[plugins]]
+name = "toml"
+optional = true

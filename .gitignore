@@ -27,7 +27,7 @@
 # Tests and examples
 !/test_*.py
 !/test.json
-!/sample.json
+!/sample.*
 !/usage.py
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,27 @@
+# Sample YAML file: try  json-explore sample.yaml
+project: json-explore
+version: 3.1
+stable: true
+maintainer: null
+released: 2026-12-25          # YAML dates show up as date values
+tags: [cli, json, yaml, toml]
+
+defaults: &defaults           # an anchor...
+  colour: auto
+  width: 80
+
+profiles:
+  terminal:
+    <<: *defaults             # ...merged into other mappings
+    width: 120
+  plain:
+    <<: *defaults
+    colour: never
+
+http_codes:                   # keys don't have to be strings in YAML
+  200: OK
+  404: Not Found
+
+description: |
+  A multi-line block of text.
+  It keeps its line breaks.

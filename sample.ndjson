@@ -1,0 +1,4 @@
+{"time": "2026-12-25T09:00:01Z", "level": "info", "msg": "server started", "port": 8080}
+{"time": "2026-12-25T09:00:04Z", "level": "info", "msg": "request", "http": {"method": "GET", "path": "/users", "status": 200, "ms": 12}}
+{"time": "2026-12-25T09:00:09Z", "level": "warn", "msg": "slow request", "http": {"method": "POST", "path": "/upload", "status": 201, "ms": 2140}}
+{"time": "2026-12-25T09:00:15Z", "level": "error", "msg": "database timeout", "retry": true, "tags": ["db", "timeout"]}

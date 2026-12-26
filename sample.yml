@@ -1,0 +1,27 @@
+# A YAML file with several documents, each starting with "---".
+# json-explore shows them as a list: open 0, 1 or 2 to see each one.
+---
+kind: Service
+metadata:
+  name: web
+spec:
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  image: example/web:1.4.2
+  env:
+    LOG_LEVEL: info
+    FEATURE_FLAGS: [search, dark-mode]
+---
+kind: ConfigMap
+metadata:
+  name: web-config
+data:
+  timeout_seconds: 30
+  maintenance_window: 2026-12-31
