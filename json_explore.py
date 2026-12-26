@@ -1,5 +1,6 @@
 """
-Interactively explore JSON files and dictionaries from the command line.
+Interactively explore JSON, JSON Lines, YAML and TOML files (or any Python
+dict / list) from the command line.
 
 Author: Matthew Raburn
 """
@@ -13,7 +14,7 @@ import shutil
 import sys
 from typing import Any, Union
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 JsonContainer = Union[dict, list]
 
@@ -109,7 +110,27 @@ def _value_text(value: Any) -> str:
         return _summary(value)
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False)
-    return json.dumps(value)  # true / false / null / numbers in JSON spelling
+    if value is None or isinstance(value, (bool, int, float)):
+        return json.dumps(value)  # true / false / null / numbers in JSON spelling
+    if hasattr(value, "isoformat"):  # dates and times from YAML / TOML
+        return value.isoformat()
+    if isinstance(value, bytes):  # YAML !!binary
+        return repr(value)
+    return str(value)
+
+
+def _key_text(key: Any) -> str:
+    """How a dict key is shown and typed: strings as-is, others like 'true' / '1'."""
+    return key if isinstance(key, str) else _value_text(key)
+
+
+def _json_default(value: Any) -> Any:
+    """Let json.dumps print values YAML / TOML produce that JSON has no type for."""
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return str(value)
 
 
 def _value_style(value: Any) -> tuple[str, ...]:
@@ -141,7 +162,7 @@ def _truncate(text: str, width: int, ellipsis: str) -> str:
 # --------------------------------------------------------------------------- #
 
 class JsonLevel:
-    """One level (a dict or a list) of a JSON document."""
+    """One level (a dict or a list) of a parsed document."""
 
     def __init__(self, level_object: JsonContainer, name: str | int = "", path: list | None = None):
         """
@@ -165,13 +186,18 @@ class JsonLevel:
         """
         Turn user input into (key, value).
 
-        For dicts an exact key match wins; otherwise a row number selects the
-        n-th key. For lists the input must be an index (negative indices allowed).
+        For dicts an exact key match wins (non-string keys, which YAML allows,
+        match their displayed text such as 'true' or '1'); otherwise a row number
+        selects the n-th key. For lists the input must be an index (negative
+        indices allowed).
         """
         obj = self.level_object
         if isinstance(obj, dict):
             if token in obj:
                 return token, obj[token]
+            for key in obj:
+                if not isinstance(key, str) and _key_text(key) == token:
+                    return key, obj[key]
             try:
                 index = int(token)
             except ValueError:
@@ -234,7 +260,7 @@ class JsonLevel:
         # Column widths, measured on plain text so ANSI codes don't skew them.
         num_w = len(str(len(entries) - 1))
         if kind == "object":
-            labels = [str(k) for k, _ in entries]
+            labels = [_key_text(k) for k, _ in entries]
         else:
             labels = []
         key_w = min(max((len(label) for label in labels), default=0), max(12, width // 3))
@@ -249,7 +275,7 @@ class JsonLevel:
             parts = ["  ", style.paint(str(row).rjust(num_w), "dim"), "  "]
 
             if kind == "object":
-                label = _truncate(str(key), key_w, style.ellipsis).ljust(key_w)
+                label = _truncate(_key_text(key), key_w, style.ellipsis).ljust(key_w)
                 parts += [style.paint(label, "cyan"), "  "]
 
             vtext = _truncate(_value_text(value), value_w, style.ellipsis)
@@ -287,24 +313,24 @@ def _help_text(style: Style) -> str:
     )
 
 
-def json_explore_json(json_dict: JsonContainer, *, color: bool | None = None) -> None:
+def explore(data: Any, *, color: bool | None = None) -> None:
     """
-    Interactively explore a dict or list.
+    Interactively explore a dict or list, for example parsed JSON, YAML or TOML.
 
-    :param json_dict: the parsed JSON (a dict or a list).
+    :param data: the parsed document (a dict or a list).
     :param color: force colour on/off. Defaults to auto-detect.
     """
     style = Style(color=color)
 
-    if not _is_container(json_dict):
-        print(style.paint("Top level JSON value is not an object or list:", "yellow"))
-        print(_value_text(json_dict))
+    if not _is_container(data):
+        print(style.paint("Top-level value is not an object or list:", "yellow"))
+        print(_value_text(data))
         return
 
     print(_help_text(style))
     print()
 
-    stack: list[JsonLevel] = [JsonLevel(json_dict)]
+    stack: list[JsonLevel] = [JsonLevel(data)]
     message = ""
 
     while True:
@@ -340,7 +366,12 @@ def json_explore_json(json_dict: JsonContainer, *, color: bool | None = None) ->
             message = _help_text(style)
             continue
         if token == "p":
-            message = json.dumps(level.level_object, indent=2, ensure_ascii=False)
+            try:
+                message = json.dumps(
+                    level.level_object, indent=2, ensure_ascii=False, default=_json_default
+                )
+            except (TypeError, ValueError) as e:  # e.g. date keys, or YAML self-references
+                message = style.paint(f"  Can't show this level as JSON: {e}", "red")
             continue
 
         # Try the raw input first so keys with surrounding spaces still match.
@@ -351,10 +382,12 @@ def json_explore_json(json_dict: JsonContainer, *, color: bool | None = None) ->
             continue
 
         key, value = found
+        # List indices stay ints (shown as [0]); dict keys are shown as text.
+        step = key if isinstance(level.level_object, list) else _key_text(key)
         if _is_container(value):
-            stack.append(JsonLevel(value, key, level.path + [key]))
+            stack.append(JsonLevel(value, step, level.path + [step]))
         else:
-            label = f"[{key}]" if isinstance(key, int) else str(key)
+            label = f"[{step}]" if isinstance(level.level_object, list) else step
             message = (
                 "  " + style.paint(label, "cyan") + " = "
                 + style.paint(_value_text(value), *_value_style(value))
@@ -362,44 +395,202 @@ def json_explore_json(json_dict: JsonContainer, *, color: bool | None = None) ->
             )
 
 
-def json_explore_fp(file_path: str, *, color: bool | None = None) -> None:
-    """
-    Load a JSON file and explore it interactively.
+# Kept so code written against the 1.x / 2.x / 3.0 API keeps working.
+json_explore_json = explore
 
-    :param file_path: path to the JSON file.
-    :param color: force colour on/off. Defaults to auto-detect.
-    """
-    style = Style(color=color)
 
-    if not os.path.isfile(file_path):
-        print(style.paint(f"File does not exist: {file_path}", "red"), file=sys.stderr)
-        return
+# --------------------------------------------------------------------------- #
+# Loading files
+# --------------------------------------------------------------------------- #
 
+class LoadError(Exception):
+    """A file could not be read or parsed."""
+
+
+class MissingDependency(LoadError):
+    """The optional package needed for a format is not installed."""
+
+
+FORMAT_NAMES = {"json": "JSON", "jsonl": "JSON Lines", "yaml": "YAML", "toml": "TOML"}
+
+EXTENSIONS = {
+    ".json": "json",
+    ".geojson": "json",
+    ".jsonl": "jsonl",
+    ".ndjson": "jsonl",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".toml": "toml",
+}
+
+
+def _decode(raw: bytes) -> str:
     try:
-        with open(file_path, "rb") as f:
-            data = json.loads(f.read())
-    except json.JSONDecodeError as e:
-        print(style.paint(f"Invalid JSON in {file_path}: {e}", "red"), file=sys.stderr)
-        return
+        return raw.decode("utf-8-sig")
     except UnicodeDecodeError as e:
-        print(style.paint(f"Could not decode {file_path}: {e}", "red"), file=sys.stderr)
-        return
+        raise LoadError(f"not valid UTF-8 text ({e})") from None
 
-    json_explore_json(data, color=color)
+
+def _load_json(raw: bytes) -> Any:
+    try:
+        return json.loads(raw)  # bytes: json detects UTF-8/16/32 and a BOM itself
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise LoadError(str(e)) from None
+
+
+def _load_jsonl(raw: bytes) -> list:
+    records = []
+    for number, line in enumerate(_decode(raw).splitlines(), 1):
+        if line.strip():
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError as e:
+                raise LoadError(f"line {number}: {e}") from None
+    return records
+
+
+def _import_yaml():
+    try:
+        import yaml
+    except ImportError:
+        raise MissingDependency(
+            "Reading YAML needs PyYAML. Install it with:  pip install PyYAML"
+        ) from None
+    return yaml
+
+
+def _load_yaml(raw: bytes) -> Any:
+    yaml = _import_yaml()
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # C version is much faster
+    try:
+        docs = list(yaml.load_all(_decode(raw), Loader=loader))
+    except yaml.YAMLError as e:
+        raise LoadError(str(e)) from None
+    if not docs:
+        return None
+    return docs[0] if len(docs) == 1 else docs  # several "---" documents become a list
+
+
+def _import_toml():
+    if sys.version_info >= (3, 11):
+        import tomllib
+        return tomllib
+    try:
+        import tomli
+    except ImportError:
+        raise MissingDependency(
+            "Reading TOML on Python 3.10 or older needs tomli. "
+            "Install it with:  pip install tomli"
+        ) from None
+    return tomli
+
+
+def _load_toml(raw: bytes) -> dict:
+    toml = _import_toml()
+    try:
+        return toml.loads(_decode(raw))
+    except toml.TOMLDecodeError as e:
+        raise LoadError(str(e)) from None
+
+
+_LOADERS = {"json": _load_json, "jsonl": _load_jsonl, "yaml": _load_yaml, "toml": _load_toml}
+
+
+def detect_format(file_path: str) -> str | None:
+    """The format name for a file extension, or None if it isn't recognised."""
+    return EXTENSIONS.get(os.path.splitext(file_path)[1].lower())
+
+
+def load_file(file_path: str, format: str | None = None) -> Any:
+    """
+    Read and parse a JSON, JSON Lines, YAML or TOML file.
+
+    :param file_path: path to the file.
+    :param format: "json", "jsonl", "yaml" or "toml". Defaults to the file
+        extension, and for unknown extensions each format is tried in turn.
+    :raises LoadError: if the file is missing, empty or can't be parsed.
+    """
+    if format is not None and format not in _LOADERS:
+        raise LoadError(f"Unknown format '{format}'. Choose from: {', '.join(_LOADERS)}")
+    if not os.path.isfile(file_path):
+        raise LoadError(f"File does not exist: {file_path}")
+
+    with open(file_path, "rb") as f:
+        raw = f.read()
+    if not raw.strip():
+        raise LoadError(f"File is empty: {file_path}")
+
+    fmt = format or detect_format(file_path)
+    if fmt is not None:
+        try:
+            return _LOADERS[fmt](raw)
+        except MissingDependency:
+            raise
+        except LoadError as e:
+            raise LoadError(f"Invalid {FORMAT_NAMES[fmt]} in {file_path}: {e}") from None
+
+    # Unknown extension: try each format. YAML accepts almost any text as a
+    # plain string, so only take its answer if it is an object or list.
+    yaml_missing = False
+    for fmt in ("json", "jsonl", "toml", "yaml"):
+        try:
+            data = _LOADERS[fmt](raw)
+        except MissingDependency:
+            yaml_missing = yaml_missing or fmt == "yaml"
+            continue
+        except LoadError:
+            continue
+        if fmt != "yaml" or _is_container(data):
+            return data
+
+    hint = " If it is YAML, install PyYAML:  pip install PyYAML" if yaml_missing else ""
+    raise LoadError(
+        f"Could not tell what format {file_path} is. "
+        f"Pass --format ({'/'.join(_LOADERS)}).{hint}"
+    )
+
+
+def explore_file(file_path: str, format: str | None = None, *, color: bool | None = None) -> bool:
+    """
+    Load a JSON, JSON Lines, YAML or TOML file and explore it interactively.
+
+    :param file_path: path to the file.
+    :param format: force a format instead of using the file extension.
+    :param color: force colour on/off. Defaults to auto-detect.
+    :return: False if the file could not be loaded (the error is printed).
+    """
+    try:
+        data = load_file(file_path, format)
+    except LoadError as e:
+        print(Style(color=color).paint(str(e), "red"), file=sys.stderr)
+        return False
+    explore(data, color=color)
+    return True
+
+
+def json_explore_fp(file_path: str, *, color: bool | None = None) -> None:
+    """Older name for explore_file(), kept so existing code keeps working."""
+    explore_file(file_path, color=color)
 
 
 def json_explore(argv: list[str] | None = None) -> None:
     """Entry point for the `json-explore` command."""
     parser = argparse.ArgumentParser(
         prog="json-explore",
-        description="Interactively explore a JSON file.",
+        description="Interactively explore a JSON, JSON Lines, YAML or TOML file.",
     )
-    parser.add_argument("file", help="path to a JSON file")
+    parser.add_argument("file", help="path to the file")
+    parser.add_argument(
+        "-f", "--format",
+        choices=sorted(_LOADERS),
+        help="file format (default: from the file extension)",
+    )
     parser.add_argument("--no-color", action="store_true", help="disable coloured output")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
-    json_explore_fp(args.file, color=False if args.no_color else None)
+    if not explore_file(args.file, args.format, color=False if args.no_color else None):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
